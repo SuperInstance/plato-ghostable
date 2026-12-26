@@ -1,11 +1,12 @@
 [package]
 name = "plato-ghostable"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Ghostable lifecycle — mark tiles/agents for active/ghost/resurrected states"
 license = "MIT"
-repository = "https://github.com/plato-rs/plato-ghostable"
+repository = "https://github.com/SuperInstance/plato-ghostable"
 keywords = ["ghost", "lifecycle", "plato", "tile", "agent"]
 categories = ["data-structures"]
+exclude = ["dist/", "src/plato_ghostable/", "tests/", "pyproject.toml"]
 
 [dependencies]
