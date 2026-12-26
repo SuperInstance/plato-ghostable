@@ -53,10 +53,10 @@ impl ResurrectionCondition {
     }
 }
 
-impl TryFrom<&str> for ResurrectionCondition {
-    type Error = String;
+impl core::str::FromStr for ResurrectionCondition {
+    type Err = String;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "manual" => Ok(ResurrectionCondition::Manual),
             "reference" => Ok(ResurrectionCondition::Reference),
@@ -65,6 +65,14 @@ impl TryFrom<&str> for ResurrectionCondition {
             "threshold" => Ok(ResurrectionCondition::Threshold),
             _ => Err(format!("unknown condition: {value}")),
         }
+    }
+}
+
+impl TryFrom<&str> for ResurrectionCondition {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }
 
@@ -266,9 +274,10 @@ impl GhostableSystem {
     where
         F: Fn(&HashMap<String, GhostTile>, &str) -> Vec<String> + Send + Sync + 'static,
     {
-        let condition = ResurrectionCondition::try_from(condition)
-            .expect("invalid resurrection condition");
-        self.resurrection_rules.push((condition, Box::new(check_fn)));
+        let condition =
+            ResurrectionCondition::try_from(condition).expect("invalid resurrection condition");
+        self.resurrection_rules
+            .push((condition, Box::new(check_fn)));
     }
 
     pub fn tick(&mut self, room: &str) -> Vec<DecayEvent> {
@@ -288,7 +297,10 @@ impl GhostableSystem {
                 None => continue,
             };
 
-            if !matches!(tile.state, TileState::Alive | TileState::Fading | TileState::Haunting) {
+            if !matches!(
+                tile.state,
+                TileState::Alive | TileState::Fading | TileState::Haunting
+            ) {
                 continue;
             }
 
@@ -452,7 +464,13 @@ impl GhostableSystem {
     }
 
     pub fn decay_log(&self, limit: usize) -> Vec<DecayEvent> {
-        self.decay_log.iter().rev().take(limit).rev().cloned().collect()
+        self.decay_log
+            .iter()
+            .rev()
+            .take(limit)
+            .rev()
+            .cloned()
+            .collect()
     }
 
     pub fn stats(&self) -> Stats {
@@ -488,6 +506,19 @@ mod tests {
         assert_eq!(tile.id, "t1");
         assert!(sys.access("t1").is_some());
         assert!(sys.access("missing").is_none());
+    }
+
+    #[test]
+    fn resurrection_condition_parsing() {
+        assert_eq!(
+            ResurrectionCondition::try_from("manual").unwrap(),
+            ResurrectionCondition::Manual
+        );
+        assert_eq!(
+            "threshold".parse::<ResurrectionCondition>().unwrap(),
+            ResurrectionCondition::Threshold
+        );
+        assert!("bogus".parse::<ResurrectionCondition>().is_err());
     }
 
     #[test]
