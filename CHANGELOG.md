@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- A haunting that ends as a ghost again is listed in the reef once. Before, it was listed twice and could push another ghost out.
+
 ## 0.2.0
 
 - Health now falls by the time that has passed, once. Before, every `tick` took off the whole time again. `GhostTile` has a new field `decayed_at`.

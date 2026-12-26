@@ -450,6 +450,8 @@ impl GhostableSystem {
         let reef = self.afterlife(&room);
         let capacity = reef.capacity;
         if let Some(reef) = self.afterlife.get_mut(&room) {
+            // A ghost that was haunting is still listed; list it once, as the newest.
+            reef.ghosts.retain(|g| g != &id);
             reef.ghosts.push(id);
             let extra = reef.ghosts.len().saturating_sub(capacity);
             reef.ghosts.drain(..extra);
