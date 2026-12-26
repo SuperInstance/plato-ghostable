@@ -14,7 +14,10 @@ fn a_failed_haunting_is_listed_once_in_the_reef() {
     sleep(Duration::from_millis(5));
     system.tick("room");
 
-    assert!(system.ghosts("room").iter().all(|t| t.state == TileState::Ghost));
+    assert!(system
+        .ghosts("room")
+        .iter()
+        .all(|t| t.state == TileState::Ghost));
     let mut listed = system.afterlife("room").ghosts.clone();
     listed.sort();
     assert_eq!(listed, ["a", "b"]);
