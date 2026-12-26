@@ -266,9 +266,10 @@ impl GhostableSystem {
     where
         F: Fn(&HashMap<String, GhostTile>, &str) -> Vec<String> + Send + Sync + 'static,
     {
-        let condition = ResurrectionCondition::try_from(condition)
-            .expect("invalid resurrection condition");
-        self.resurrection_rules.push((condition, Box::new(check_fn)));
+        let condition =
+            ResurrectionCondition::try_from(condition).expect("invalid resurrection condition");
+        self.resurrection_rules
+            .push((condition, Box::new(check_fn)));
     }
 
     pub fn tick(&mut self, room: &str) -> Vec<DecayEvent> {
@@ -288,7 +289,10 @@ impl GhostableSystem {
                 None => continue,
             };
 
-            if !matches!(tile.state, TileState::Alive | TileState::Fading | TileState::Haunting) {
+            if !matches!(
+                tile.state,
+                TileState::Alive | TileState::Fading | TileState::Haunting
+            ) {
                 continue;
             }
 
@@ -452,7 +456,13 @@ impl GhostableSystem {
     }
 
     pub fn decay_log(&self, limit: usize) -> Vec<DecayEvent> {
-        self.decay_log.iter().rev().take(limit).rev().cloned().collect()
+        self.decay_log
+            .iter()
+            .rev()
+            .take(limit)
+            .rev()
+            .cloned()
+            .collect()
     }
 
     pub fn stats(&self) -> Stats {

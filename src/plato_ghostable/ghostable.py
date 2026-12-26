@@ -1,10 +1,21 @@
 """Ghostable — ghost tile lifecycle with afterlife reef, resurrection, haunting, and decay tracking."""
+from __future__ import annotations
+
 import time
-import math
 from dataclasses import dataclass, field
-from typing import Optional, Callable
+from typing import Callable, Optional, Protocol, runtime_checkable
 from collections import defaultdict
 from enum import Enum
+
+
+def _now() -> float:
+    """Wall-clock timestamp in seconds since the epoch.
+
+    Routed through a helper so tests can inject a deterministic clock by
+    replacing the module-level ``time`` object.
+    """
+    return time.time()
+
 
 class TileState(Enum):
     ALIVE = "alive"
@@ -15,12 +26,44 @@ class TileState(Enum):
     AFTERLIFE = "afterlife"
     EXPIRED = "expired"
 
+
 class ResurrectionCondition(Enum):
     MANUAL = "manual"
     REFERENCE = "reference"    # another tile references this one
     IMPORTANCE = "importance"  # was once high-importance
     SCHEDULED = "scheduled"    # scheduled resurrection at time
     THRESHOLD = "threshold"    # room ghost count exceeds threshold
+
+
+#: Alias kept for API compatibility with the Rust crate's ``GhostState`` type.
+GhostState = TileState
+
+
+@runtime_checkable
+class Ghostable(Protocol):
+    """Interface for objects that can be tracked by the ghostable system.
+
+    Mirrors the ``Ghostable`` trait exposed by the Rust crate. Any object
+    exposing these attributes and predicates satisfies the protocol.
+    """
+
+    id: str
+    content: str
+    state: TileState
+    health: float
+
+    def is_ghost(self) -> bool:
+        """True while the tile is a ghost or is haunting."""
+        return self.state in (TileState.GHOST, TileState.HAUNTING)
+
+    def is_alive(self) -> bool:
+        """True while the tile is alive or fading."""
+        return self.state in (TileState.ALIVE, TileState.FADING)
+
+    def can_resurrect(self) -> bool:
+        """True when the tile may be brought back from the dead."""
+        return self.state in (TileState.GHOST, TileState.AFTERLIFE)
+
 
 @dataclass
 class GhostTile:
@@ -32,7 +75,7 @@ class GhostTile:
     ghost_threshold: float = 0.1
     original_confidence: float = 0.5
     importance: float = 0.5
-    created_at: float = field(default_factory=time.time)
+    created_at: float = field(default_factory=_now)
     ghosted_at: float = 0.0
     resurrected_at: float = 0.0
     resurrection_count: int = 0
@@ -42,12 +85,26 @@ class GhostTile:
     haunt_boost: float = 0.0    # health boost from haunting
     metadata: dict = field(default_factory=dict)
 
+    def is_ghost(self) -> bool:
+        """True while the tile is a ghost or is haunting."""
+        return self.state in (TileState.GHOST, TileState.HAUNTING)
+
+    def is_alive(self) -> bool:
+        """True while the tile is alive or fading."""
+        return self.state in (TileState.ALIVE, TileState.FADING)
+
+    def can_resurrect(self) -> bool:
+        """True when the tile may be brought back from the dead."""
+        return self.state in (TileState.GHOST, TileState.AFTERLIFE)
+
+
 @dataclass
 class AfterlifeReef:
     room: str
     ghosts: list[str] = field(default_factory=list)
     capacity: int = 1000
     oldest_ghost: float = 0.0
+
 
 @dataclass
 class DecayEvent:
@@ -56,8 +113,9 @@ class DecayEvent:
     from_state: TileState
     to_state: TileState
     health: float
-    timestamp: float = field(default_factory=time.time)
+    timestamp: float = field(default_factory=_now)
     reason: str = ""
+
 
 class GhostableSystem:
     def __init__(self, ghost_threshold: float = 0.1, decay_rate: float = 0.01,
@@ -66,7 +124,7 @@ class GhostableSystem:
         self.default_decay_rate = decay_rate
         self._tiles: dict[str, GhostTile] = {}
         self._afterlife: dict[str, AfterlifeReef] = {}  # room → reef
-        self._decay_log: list[ DecayEvent] = []
+        self._decay_log: list[DecayEvent] = []
         self._resurrection_rules: list[dict] = []
 
     def register(self, tile_id: str, content: str, room: str = "", confidence: float = 0.5,
@@ -81,7 +139,7 @@ class GhostableSystem:
     def access(self, tile_id: str) -> Optional[GhostTile]:
         tile = self._tiles.get(tile_id)
         if tile and tile.state in (TileState.ALIVE, TileState.FADING):
-            tile.last_accessed = time.time()
+            tile.last_accessed = _now()
             tile.health = min(1.0, tile.health + 0.05)  # access boosts health
         return tile
 
@@ -102,7 +160,7 @@ class GhostableSystem:
     def tick(self, room: str = "") -> list[DecayEvent]:
         """Process one decay tick. Returns list of state transitions."""
         events = []
-        now = time.time()
+        now = _now()
         tiles = [t for t in self._tiles.values() if not room or t.room == room]
         for tile in tiles:
             if tile.state not in (TileState.ALIVE, TileState.FADING, TileState.HAUNTING):
@@ -148,7 +206,7 @@ class GhostableSystem:
             return False
         tile.state = TileState.RESURRECTED
         tile.health = health
-        tile.resurrected_at = time.time()
+        tile.resurrected_at = _now()
         tile.resurrection_count += 1
         self._remove_from_afterlife(tile)
         return True
@@ -177,7 +235,7 @@ class GhostableSystem:
         if len(reef.ghosts) >= reef.capacity:
             reef.ghosts.pop(0)  # remove oldest
         reef.ghosts.append(tile.id)
-        reef.oldest_ghost = time.time()
+        reef.oldest_ghost = _now()
         tile.state = TileState.AFTERLIFE
 
     def _remove_from_afterlife(self, tile: GhostTile):
@@ -196,16 +254,19 @@ class GhostableSystem:
                         old = tile.state
                         tile.state = TileState.RESURRECTED
                         tile.health = 0.6
-                        tile.resurrected_at = time.time()
+                        tile.resurrected_at = _now()
                         tile.resurrection_count += 1
                         events.append(DecayEvent(tile_id, tile.room, old,
                                                 TileState.RESURRECTED, tile.health,
                                                 reason=rule["condition"].value))
-            except:
+            except Exception:
+                # A misbehaving rule must not abort the decay tick.
                 pass
         return events
 
     def decay_log(self, limit: int = 50) -> list[DecayEvent]:
+        if limit <= 0:
+            return []
         return self._decay_log[-limit:]
 
     @property
